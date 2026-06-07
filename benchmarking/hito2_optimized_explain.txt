@@ -1,0 +1,174 @@
+Timing is on.
+============================================================
+Q1 OPTIMIZADA: Consulta sobre vista materializada
+============================================================
+                                                              QUERY PLAN                                                              
+--------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=13.92..14.43 rows=205 width=67) (actual time=0.415..0.420 rows=205 loops=1)
+   Sort Key: anio, trimestre, nombre_hotel, nombre_canal
+   Sort Method: quicksort  Memory: 45kB
+   Buffers: shared hit=6 read=4
+   ->  Seq Scan on mv_reservas_trimestre_hotel_canal  (cost=0.00..6.05 rows=205 width=67) (actual time=0.169..0.265 rows=205 loops=1)
+         Buffers: shared read=4
+ Planning:
+   Buffers: shared hit=83 read=20 dirtied=5
+ Planning Time: 3.592 ms
+ Execution Time: 0.791 ms
+(10 rows)
+
+Time: 10,858 ms
+============================================================
+Q2 OPTIMIZADA: Ocupación por hotel, temporada y tipo de habitación
+============================================================
+                                                                            QUERY PLAN                                                                            
+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=95.42..96.39 rows=385 width=356) (actual time=1.249..1.252 rows=109 loops=1)
+   Sort Key: (sum(f.noches_ocupadas)) DESC, (round(sum(f.ingreso_alojamiento), 2)) DESC
+   Sort Method: quicksort  Memory: 35kB
+   Buffers: shared hit=26 read=17
+   ->  HashAggregate  (cost=69.27..78.89 rows=385 width=356) (actual time=1.001..1.036 rows=109 loops=1)
+         Group Key: h.nombre_hotel, ta.nombre_temporada, hb.tipo_habitacion
+         Batches: 1  Memory Usage: 93kB
+         Buffers: shared hit=20 read=17
+         ->  Hash Join  (cost=41.63..63.49 rows=385 width=286) (actual time=0.614..0.804 rows=385 loops=1)
+               Hash Cond: (f.tarifa_sk = ta.tarifa_sk)
+               Buffers: shared hit=20 read=17
+               ->  Hash Join  (cost=5.03..25.88 rows=385 width=280) (actual time=0.264..0.419 rows=385 loops=1)
+                     Hash Cond: (f.habitacion_sk = hb.habitacion_sk)
+                     Buffers: shared hit=18 read=4
+                     ->  Nested Loop  (cost=0.15..19.96 rows=385 width=276) (actual time=0.231..0.353 rows=385 loops=1)
+                           Buffers: shared hit=16 read=4
+                           ->  Seq Scan on fact_estancias f  (cost=0.00..7.85 rows=385 width=22) (actual time=0.002..0.039 rows=385 loops=1)
+                                 Buffers: shared hit=2 read=2
+                           ->  Memoize  (cost=0.15..0.29 rows=1 width=262) (actual time=0.001..0.001 rows=1 loops=385)
+                                 Cache Key: f.hotel_sk
+                                 Cache Mode: logical
+                                 Hits: 377  Misses: 8  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                                 Buffers: shared hit=14 read=2
+                                 ->  Index Scan using dim_hotel_pkey on dim_hotel h  (cost=0.14..0.28 rows=1 width=262) (actual time=0.015..0.015 rows=1 loops=8)
+                                       Index Cond: (hotel_sk = f.hotel_sk)
+                                       Buffers: shared hit=14 read=2
+                     ->  Hash  (cost=3.28..3.28 rows=128 width=12) (actual time=0.022..0.022 rows=128 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 14kB
+                           Buffers: shared hit=2
+                           ->  Seq Scan on dim_habitacion hb  (cost=0.00..3.28 rows=128 width=12) (actual time=0.002..0.009 rows=128 loops=1)
+                                 Buffers: shared hit=2
+               ->  Hash  (cost=24.60..24.60 rows=960 width=14) (actual time=0.343..0.343 rows=960 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 53kB
+                     Buffers: shared hit=2 read=13
+                     ->  Seq Scan on dim_tarifa ta  (cost=0.00..24.60 rows=960 width=14) (actual time=0.001..0.248 rows=960 loops=1)
+                           Buffers: shared hit=2 read=13
+ Planning:
+   Buffers: shared hit=361 read=50 dirtied=4
+ Planning Time: 5.236 ms
+ Execution Time: 1.513 ms
+(40 rows)
+
+Time: 12,137 ms
+============================================================
+Q3 OPTIMIZADA: Mercados emisores por reservas, ingresos y cancelaciones
+============================================================
+                                                                         QUERY PLAN                                                                         
+------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=22.59..22.63 rows=18 width=129) (actual time=0.351..0.353 rows=19 loops=1)
+   Sort Key: (round(sum(f.importe_reserva), 2)) DESC, (round(((100.0 * (sum(CASE WHEN f.cancelada THEN 1 ELSE 0 END))::numeric) / (count(*))::numeric), 2))
+   Sort Method: quicksort  Memory: 26kB
+   Buffers: shared hit=4 read=3
+   ->  HashAggregate  (cost=21.62..22.21 rows=18 width=129) (actual time=0.249..0.259 rows=19 loops=1)
+         Group Key: c.pais, c.tipo_cliente
+         Batches: 1  Memory Usage: 32kB
+         Buffers: shared hit=4 read=3
+         ->  Hash Join  (cost=7.05..16.37 rows=420 width=24) (actual time=0.124..0.185 rows=420 loops=1)
+               Hash Cond: (f.cliente_sk = c.cliente_sk)
+               Buffers: shared hit=4 read=3
+               ->  Seq Scan on fact_reservas f  (cost=0.00..8.20 rows=420 width=11) (actual time=0.081..0.097 rows=420 loops=1)
+                     Buffers: shared hit=2 read=2
+               ->  Hash  (cost=4.80..4.80 rows=180 width=21) (actual time=0.040..0.040 rows=180 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 18kB
+                     Buffers: shared hit=2 read=1
+                     ->  Seq Scan on dim_cliente c  (cost=0.00..4.80 rows=180 width=21) (actual time=0.002..0.019 rows=180 loops=1)
+                           Buffers: shared hit=2 read=1
+ Planning:
+   Buffers: shared hit=183 read=20 dirtied=1
+ Planning Time: 1.999 ms
+ Execution Time: 0.369 ms
+(22 rows)
+
+Time: 2,836 ms
+============================================================
+Q4 OPTIMIZADA: Rendimiento comercial por tarifa, paquete y temporada
+============================================================
+                                                                         QUERY PLAN                                                                         
+------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=58.48..58.72 rows=96 width=149) (actual time=0.462..0.464 rows=51 loops=1)
+   Sort Key: (round(sum(f.importe_reserva), 2)) DESC, (round(((100.0 * (sum(CASE WHEN f.cancelada THEN 1 ELSE 0 END))::numeric) / (count(*))::numeric), 2))
+   Sort Method: quicksort  Memory: 29kB
+   Buffers: shared hit=19
+   ->  HashAggregate  (cost=52.20..55.32 rows=96 width=149) (actual time=0.415..0.442 rows=51 loops=1)
+         Group Key: ta.nombre_temporada, ta.tipo_pension, ta.paquete_contratado
+         Batches: 1  Memory Usage: 48kB
+         Buffers: shared hit=19
+         ->  Hash Join  (cost=36.60..45.90 rows=420 width=44) (actual time=0.264..0.332 rows=420 loops=1)
+               Hash Cond: (f.tarifa_sk = ta.tarifa_sk)
+               Buffers: shared hit=19
+               ->  Seq Scan on fact_reservas f  (cost=0.00..8.20 rows=420 width=11) (actual time=0.002..0.017 rows=420 loops=1)
+                     Buffers: shared hit=4
+               ->  Hash  (cost=24.60..24.60 rows=960 width=41) (actual time=0.257..0.257 rows=960 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 75kB
+                     Buffers: shared hit=15
+                     ->  Seq Scan on dim_tarifa ta  (cost=0.00..24.60 rows=960 width=41) (actual time=0.002..0.080 rows=960 loops=1)
+                           Buffers: shared hit=15
+ Planning:
+   Buffers: shared hit=20 read=2 dirtied=1
+ Planning Time: 0.175 ms
+ Execution Time: 0.485 ms
+(22 rows)
+
+Time: 0,912 ms
+============================================================
+Q5 OPTIMIZADA: Servicios complementarios por hotel, categoría y tipo de cliente
+============================================================
+                                                                  QUERY PLAN                                                                  
+----------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=112.47..114.23 rows=704 width=663) (actual time=0.728..0.730 rows=52 loops=1)
+   Sort Key: (round(sum(f.importe_servicio), 2)) DESC, (sum(f.cantidad)) DESC
+   Sort Method: quicksort  Memory: 31kB
+   Buffers: shared hit=5 read=6
+   ->  HashAggregate  (cost=65.10..79.18 rows=704 width=663) (actual time=0.693..0.712 rows=52 loops=1)
+         Group Key: h.nombre_hotel, s.categoria_servicio, s.nombre_servicio, c.tipo_cliente
+         Batches: 1  Memory Usage: 73kB
+         Buffers: shared hit=5 read=6
+         ->  Hash Join  (cost=34.03..52.78 rows=704 width=592) (actual time=0.211..0.543 rows=704 loops=1)
+               Hash Cond: (f.cliente_sk = c.cliente_sk)
+               Buffers: shared hit=5 read=6
+               ->  Hash Join  (cost=26.98..43.83 rows=704 width=587) (actual time=0.179..0.458 rows=704 loops=1)
+                     Hash Cond: (f.servicio_sk = s.servicio_sk)
+                     Buffers: shared hit=2 read=6
+                     ->  Hash Join  (cost=12.03..27.00 rows=704 width=275) (actual time=0.081..0.304 rows=704 loops=1)
+                           Hash Cond: (f.hotel_sk = h.hotel_sk)
+                           Buffers: shared hit=2 read=5
+                           ->  Seq Scan on fact_servicios f  (cost=0.00..13.04 rows=704 width=21) (actual time=0.077..0.232 rows=704 loops=1)
+                                 Buffers: shared hit=1 read=5
+                           ->  Hash  (cost=10.90..10.90 rows=90 width=262) (actual time=0.002..0.002 rows=8 loops=1)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                 Buffers: shared hit=1
+                                 ->  Seq Scan on dim_hotel h  (cost=0.00..10.90 rows=90 width=262) (actual time=0.001..0.002 rows=8 loops=1)
+                                       Buffers: shared hit=1
+                     ->  Hash  (cost=12.20..12.20 rows=220 width=320) (actual time=0.096..0.096 rows=15 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                           Buffers: shared read=1
+                           ->  Seq Scan on dim_servicio s  (cost=0.00..12.20 rows=220 width=320) (actual time=0.093..0.094 rows=15 loops=1)
+                                 Buffers: shared read=1
+               ->  Hash  (cost=4.80..4.80 rows=180 width=13) (actual time=0.029..0.030 rows=180 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 17kB
+                     Buffers: shared hit=3
+                     ->  Seq Scan on dim_cliente c  (cost=0.00..4.80 rows=180 width=13) (actual time=0.002..0.014 rows=180 loops=1)
+                           Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=180 read=14 dirtied=2
+ Planning Time: 1.820 ms
+ Execution Time: 0.749 ms
+(38 rows)
+
+Time: 3,171 ms
+Timing is off.
